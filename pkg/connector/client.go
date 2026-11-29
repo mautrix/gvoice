@@ -19,6 +19,7 @@ package connector
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -35,6 +36,7 @@ import (
 const (
 	GVNotLoggedIn    status.BridgeStateErrorCode = "gv-not-logged-in"
 	GVBadCredentials status.BridgeStateErrorCode = "gv-bad-credentials"
+	GVNoVoiceNumber  status.BridgeStateErrorCode = "gv-no-voice-number"
 	GVConnectError   status.BridgeStateErrorCode = "gv-connect-error"
 	GVDisconnected   status.BridgeStateErrorCode = "gv-transient-disconnect"
 	GVRealtimeError  status.BridgeStateErrorCode = "gv-realtime-error"
@@ -46,6 +48,7 @@ func init() {
 	status.BridgeStateHumanErrors.Update(status.BridgeStateErrorMap{
 		GVNotLoggedIn:    "You're not logged into Google Voice",
 		GVBadCredentials: "Your Google Voice session expired, please log in again",
+		GVNoVoiceNumber:  ErrLoginNoVoiceNumber.Err,
 		GVConnectError:   "Failed to connect to Google Voice, retrying",
 		GVDisconnected:   "Disconnected from Google Voice, reconnecting",
 		GVRealtimeError:  "Error in the Google Voice realtime connection",
@@ -111,7 +114,7 @@ var _ bridgev2.NetworkAPI = (*GVClient)(nil)
 func (gc *GVClient) Connect(ctx context.Context) {
 	gc.UserLogin.BridgeState.Send(status.BridgeState{StateEvent: status.StateConnecting})
 	_, _ = gc.Main.Bridge.GetGhostByID(ctx, "")
-	_, err := gc.Client.GetAccount(ctx)
+	acc, err := gc.Client.GetAccount(ctx)
 	if err != nil {
 		zerolog.Ctx(ctx).Err(err).Msg("Failed to get account on connect")
 		if ctx.Err() == nil && gc.handleConnectError(err) {
@@ -119,6 +122,13 @@ func (gc *GVClient) Connect(ctx context.Context) {
 			gc.stopRealtime.Store(&cancel)
 			go gc.retryConnect(retryCtx, cancel)
 		}
+		return
+	}
+	if ctx.Err() != nil || gc.UserLogin.Client != gc {
+		return
+	}
+	if strings.HasSuffix(string(gc.UserLogin.ID), "|") && !accountHasVoiceNumber(ctx, acc) {
+		gc.sendBadCredentialsWithCode(GVNoVoiceNumber, nil)
 		return
 	}
 	go gc.connectRealtime()
@@ -152,10 +162,14 @@ func (gc *GVClient) retryConnect(ctx context.Context, cancel context.CancelFunc)
 			return
 		case <-time.After(RetryTransientErrorTimeout):
 		}
-		_, err := gc.Client.GetAccount(ctx)
-		if ctx.Err() != nil {
+		acc, err := gc.Client.GetAccount(ctx)
+		if ctx.Err() != nil || gc.UserLogin.Client != gc {
 			return
 		} else if err == nil {
+			if strings.HasSuffix(string(gc.UserLogin.ID), "|") && !accountHasVoiceNumber(ctx, acc) {
+				gc.sendBadCredentialsWithCode(GVNoVoiceNumber, nil)
+				return
+			}
 			gc.connectRealtime()
 			return
 		}
@@ -180,13 +194,20 @@ func (gc *GVClient) checkSessionAfterAuthError(ctx context.Context) {
 }
 
 func (gc *GVClient) sendBadCredentials(err error) {
+	gc.sendBadCredentialsWithCode(GVBadCredentials, err)
+}
+
+func (gc *GVClient) sendBadCredentialsWithCode(code status.BridgeStateErrorCode, err error) {
 	gc.LoggedIn.Store(false)
-	gc.UserLogin.BridgeState.Send(status.BridgeState{
+	state := status.BridgeState{
 		StateEvent: status.StateBadCredentials,
-		Error:      GVBadCredentials,
+		Error:      code,
 		UserAction: status.UserActionRelogin,
-		Info:       map[string]any{"go_error": err.Error()},
-	})
+	}
+	if err != nil {
+		state.Info = map[string]any{"go_error": err.Error()}
+	}
+	gc.UserLogin.BridgeState.Send(state)
 	if stop := gc.stopRealtime.Load(); stop != nil {
 		(*stop)()
 	}
