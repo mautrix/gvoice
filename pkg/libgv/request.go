@@ -34,6 +34,7 @@ import (
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/exhttp"
 	"go.mau.fi/util/pblite"
+	"go.mau.fi/util/shape"
 	"google.golang.org/protobuf/proto"
 
 	"go.mau.fi/mautrix-gvoice/pkg/libgv/gvproto"
@@ -113,32 +114,81 @@ var (
 )
 
 type ResponseError struct {
-	Req        *http.Request
-	Resp       *http.Response
-	Body       []byte
-	VoiceError *gvproto.VoiceError
+	Req            *http.Request
+	Resp           *http.Response
+	Body           []byte
+	VoiceError     *gvproto.VoiceError
+	VoiceErrorCode string
 }
 
 func (re *ResponseError) Error() string {
-	if re.VoiceError != nil {
+	if re.VoiceError.GetCode() != gvproto.VoiceError_UNKNOWN_CODE {
 		return fmt.Sprintf("unexpected status code %d (voice error %s)", re.Resp.StatusCode, re.VoiceError.GetCode())
+	}
+	if re.VoiceErrorCode != "" {
+		return fmt.Sprintf("unexpected status code %d (voice error %s)", re.Resp.StatusCode, re.VoiceErrorCode)
 	}
 	return fmt.Sprintf("unexpected status code %d", re.Resp.StatusCode)
 }
 
-func parseVoiceError(body []byte) *gvproto.VoiceError {
+func validVoiceErrorCode(s string) bool {
+	if len(s) == 0 || len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' && c != '.' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+func decodeBase64Field(s string) ([]byte, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil, false
+	}
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		if raw, err := enc.DecodeString(s); err == nil {
+			return raw, len(raw) > 0
+		}
+	}
+	return nil, false
+}
+
+func parseVoiceError(body []byte) (*gvproto.VoiceError, string, []byte) {
 	jsonData, ok := bytes.CutPrefix(body, []byte("voice_error: "))
 	if !ok {
-		return nil
+		return nil, "", nil
 	}
 	var wrapper struct {
-		Base64Format []byte `json:"base64_format"`
+		ErrorCode    json.RawMessage `json:"error_code"`
+		Base64Format json.RawMessage `json:"base64_format"`
+	}
+	if json.Unmarshal(jsonData, &wrapper) != nil {
+		return nil, "", nil
+	}
+	var errCode string
+	if len(wrapper.ErrorCode) > 0 {
+		var s string
+		if json.Unmarshal(wrapper.ErrorCode, &s) == nil && validVoiceErrorCode(s) {
+			errCode = s
+		}
+	}
+	var b64 string
+	if len(wrapper.Base64Format) == 0 || json.Unmarshal(wrapper.Base64Format, &b64) != nil {
+		return nil, errCode, nil
+	}
+	rawProto, ok := decodeBase64Field(b64)
+	if !ok {
+		return nil, errCode, nil
 	}
 	var voiceErr gvproto.VoiceError
-	if json.Unmarshal(jsonData, &wrapper) != nil || proto.Unmarshal(wrapper.Base64Format, &voiceErr) != nil {
-		return nil
+	if proto.Unmarshal(rawProto, &voiceErr) != nil {
+		return nil, errCode, rawProto
 	}
-	return &voiceErr
+	return &voiceErr, errCode, rawProto
 }
 
 func (re *ResponseError) IsAuthError() bool {
@@ -288,14 +338,28 @@ func (c *Client) logRequestFail(ctx context.Context, addr *url.URL, req *http.Re
 		Int("retry_count", retryCount)
 	var data []byte
 	var voiceErr *gvproto.VoiceError
+	var voiceErrCode string
 	if resp != nil {
 		data, _ = io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
-		voiceErr = parseVoiceError(data)
+		var rawVoiceErr []byte
+		voiceErr, voiceErrCode, rawVoiceErr = parseVoiceError(data)
 		logEvt.
 			Int("status_code", resp.StatusCode)
-		if voiceErr != nil {
+		if voiceErrCode != "" {
+			logEvt.Str("voice_error_code", voiceErrCode)
+		}
+		if voiceErr.GetCode() != gvproto.VoiceError_UNKNOWN_CODE {
 			logEvt.Stringer("voice_error", voiceErr.GetCode())
+		} else if len(rawVoiceErr) > 0 {
+			logEvt.Str("voice_error_shape", shape.Protowire(rawVoiceErr))
+		}
+		if voiceErr == nil && voiceErrCode == "" {
+			if jsonData, ok := bytes.CutPrefix(data, []byte("voice_error: ")); ok {
+				if jsonShape := shape.JSON(jsonData, 2); len(jsonShape) > 0 {
+					logEvt.Strs("voice_error_json_shape", jsonShape)
+				}
+			}
 		}
 		if zerolog.Ctx(ctx).GetLevel() == zerolog.TraceLevel {
 			if json.Valid(data) {
@@ -318,10 +382,11 @@ func (c *Client) logRequestFail(ctx context.Context, addr *url.URL, req *http.Re
 		return err
 	}
 	return &ResponseError{
-		Req:        req,
-		Resp:       resp,
-		Body:       data,
-		VoiceError: voiceErr,
+		Req:            req,
+		Resp:           resp,
+		Body:           data,
+		VoiceError:     voiceErr,
+		VoiceErrorCode: voiceErrCode,
 	}
 }
 

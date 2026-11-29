@@ -84,7 +84,7 @@ func (gc *GVClient) wrapSendError(ctx context.Context, err error) error {
 			WithSendNotice(true)
 	case code >= 400 && code < 500:
 		msg := "Google Voice rejected the request"
-		if respErr.VoiceError != nil {
+		if respErr.VoiceError.GetCode() != gvproto.VoiceError_UNKNOWN_CODE {
 			msg = fmt.Sprintf("%s (error %d)", msg, respErr.VoiceError.GetCode())
 		}
 		return bridgev2.WrapErrorInStatus(err).
