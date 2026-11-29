@@ -50,7 +50,8 @@ const (
 )
 
 const (
-	Origin = "https://voice.google.com"
+	VoiceDomain = "voice.google.com"
+	Origin      = "https://" + VoiceDomain
 
 	APIDomain      = "clients6.google.com"
 	RealtimeDomain = "signaler-pa." + APIDomain

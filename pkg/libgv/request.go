@@ -297,6 +297,19 @@ func (c *Client) logRequestFail(ctx context.Context, addr *url.URL, req *http.Re
 		if voiceErr != nil {
 			logEvt.Stringer("voice_error", voiceErr.GetCode())
 		}
+		if resp.StatusCode == http.StatusUnauthorized && addr.Host == VoiceDomain {
+			c.cookiesLock.RLock()
+			_, hasOSID := c.cookies["OSID"]
+			c.cookiesLock.RUnlock()
+			setCookies := make([]string, 0)
+			for _, cookie := range resp.Cookies() {
+				setCookies = append(setCookies, cookie.Name)
+			}
+			logEvt.
+				Bool("has_osid_cookie", hasOSID).
+				Bool("redirected", resp.Request != nil && resp.Request.URL.Host != addr.Host).
+				Strs("set_cookie_names", setCookies)
+		}
 		if zerolog.Ctx(ctx).GetLevel() == zerolog.TraceLevel {
 			if json.Valid(data) {
 				logEvt.RawJSON("response_json", data)

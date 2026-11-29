@@ -19,6 +19,7 @@ package connector
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 
@@ -121,6 +122,9 @@ func (gl *GVLogin) Start(ctx context.Context) (*bridgev2.LoginStep, error) {
 func (gl *GVLogin) Cancel() {}
 
 func (gl *GVLogin) SubmitCookies(ctx context.Context, cookies map[string]string) (*bridgev2.LoginStep, error) {
+	zerolog.Ctx(ctx).Info().
+		Strs("cookie_names", slices.Sorted(maps.Keys(cookies))).
+		Msg("Received login cookies")
 	cli := libgv.NewClient(cookies)
 	acc, err := cli.GetAccount(ctx)
 	if err != nil {
