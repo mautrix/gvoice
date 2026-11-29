@@ -34,6 +34,7 @@ import (
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/exhttp"
 	"go.mau.fi/util/pblite"
+	"go.mau.fi/util/shape"
 	"google.golang.org/protobuf/proto"
 
 	"go.mau.fi/mautrix-gvoice/pkg/libgv/gvproto"
@@ -296,6 +297,13 @@ func (c *Client) logRequestFail(ctx context.Context, addr *url.URL, req *http.Re
 			Int("status_code", resp.StatusCode)
 		if voiceErr != nil {
 			logEvt.Stringer("voice_error", voiceErr.GetCode())
+			if voiceErr.GetCode() == gvproto.VoiceError_UNKNOWN_CODE {
+				rawVoiceErr, _ := proto.Marshal(voiceErr)
+				jsonData, _ := bytes.CutPrefix(data, []byte("voice_error: "))
+				logEvt.
+					Str("voice_error_shape", shape.Protowire(rawVoiceErr)).
+					Strs("voice_error_json_shape", shape.JSON(jsonData, 2))
+			}
 		}
 		if resp.StatusCode == http.StatusUnauthorized && addr.Host == VoiceDomain {
 			c.cookiesLock.RLock()
