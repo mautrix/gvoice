@@ -81,8 +81,9 @@ var cookieLoginStep = &bridgev2.LoginStep{
 	StepID:       LoginStepIDCookies,
 	Instructions: msgStepCookiesInstructions.Message(),
 	CookiesParams: &bridgev2.LoginCookiesParams{
-		URL:    "https://voice.google.com/signup",
-		Fields: []bridgev2.LoginCookieField{},
+		URL:               "https://voice.google.com/signup",
+		WaitForURLPattern: "^https://voice\\.google\\.com/u/\\d+(?:[/?#].*)?$",
+		Fields:            []bridgev2.LoginCookieField{},
 	},
 }
 
