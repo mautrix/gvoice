@@ -29,6 +29,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/emersion/go-vcard"
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/exfmt"
 	"go.mau.fi/util/exmime"
@@ -305,7 +306,14 @@ func (gc *GVClient) syncOlderThreads(ctx context.Context, firstPage *gvproto.Res
 		meta.ThreadSyncCount = len(firstPage.Threads)
 		meta.ThreadSyncToken = firstPage.PaginationToken
 	}
-	for meta.ThreadSyncToken != "" && (limit < 0 || meta.ThreadSyncCount < limit) {
+	for first := true; meta.ThreadSyncToken != "" && (limit < 0 || meta.ThreadSyncCount < limit); first = false {
+		if !first {
+			select {
+			case <-time.After(gc.Main.Config.ThreadSyncPageDelay):
+			case <-ctx.Done():
+				return
+			}
+		}
 		page, err := gc.Client.ListThreads(ctx, gvproto.ThreadFolder_ALL_THREADS, meta.ThreadSyncToken, "")
 		if err != nil {
 			log.Err(err).Msg("Failed to list older threads")
@@ -582,7 +590,7 @@ func isEmptyGVConvertedMessage(msg *bridgev2.ConvertedMessage) bool {
 }
 
 func (gc *GVClient) convertMedia(ctx context.Context, portal *bridgev2.Portal, intent bridgev2.MatrixAPI, att *gvproto.Attachment, into *event.MessageEventContent) {
-	if att.Status == gvproto.Attachment_NOT_SUPPORTED {
+	if att.Status == gvproto.Attachment_NOT_SUPPORTED && att.MediaType != gvproto.Attachment_VCARD {
 		addMediaFailure(into, "File type not supported by Google Voice")
 		return
 	}
@@ -590,7 +598,7 @@ func (gc *GVClient) convertMedia(ctx context.Context, portal *bridgev2.Portal, i
 	var mimeType string
 	var err error
 	transcoded := att.MediaType == gvproto.Attachment_AUDIO || att.MediaType == gvproto.Attachment_VIDEO
-	useDirectMedia := gc.Main.DirectMedia && att.MimeType != "" && !transcoded
+	useDirectMedia := gc.Main.DirectMedia && att.MimeType != "" && !transcoded && att.MediaType != gvproto.Attachment_VCARD
 	if !useDirectMedia {
 		data, mimeType, err = gc.Client.DownloadAttachment(ctx, att.ID, att.MediaType)
 		if err != nil {
@@ -615,7 +623,7 @@ func (gc *GVClient) convertMedia(ctx context.Context, portal *bridgev2.Portal, i
 		mimeType = http.DetectContentType(data)
 	}
 	origMeta := &gvproto.Attachment_Metadata{}
-	for _, meta := range att.Metadata {
+	for _, meta := range slices.Concat(att.Metadata, att.GetVideoInfo().GetMetadata()) {
 		if meta.Size == gvproto.Attachment_Metadata_ORIGINAL {
 			origMeta = meta
 			break
@@ -637,6 +645,13 @@ func (gc *GVClient) convertMedia(ctx context.Context, portal *bridgev2.Portal, i
 		msgtype = event.MsgFile
 	}
 	fileName := prefix + exmime.ExtensionFromMimetype(mimeType)
+	if att.MediaType == gvproto.Attachment_VCARD {
+		fileName = "contact.vcf"
+		card, err := vcard.NewDecoder(bytes.NewReader(data)).Decode()
+		if name := card.PreferredValue(vcard.FieldFormattedName); err == nil && name != "" {
+			fileName = name + ".vcf"
+		}
+	}
 	if useDirectMedia {
 		mediaID := makeDirectMediaID(gc.UserLogin.ID, att.ID)
 		into.URL, into.File, err = portal.Bridge.GenerateContentURI(ctx, portal.MXID, mediaID)
@@ -655,6 +670,13 @@ func (gc *GVClient) convertMedia(ctx context.Context, portal *bridgev2.Portal, i
 		Width:    int(origMeta.Width),
 		Height:   int(origMeta.Height),
 		Size:     len(data),
+	}
+	duration := att.GetAudioInfo().GetDuration()
+	if duration == nil {
+		duration = att.GetVideoInfo().GetDuration()
+	}
+	if duration != nil {
+		into.Info.Duration = int(time.Unix(duration.GetSeconds(), int64(duration.GetNanos())).UnixMilli())
 	}
 }
 

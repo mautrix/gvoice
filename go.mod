@@ -7,10 +7,11 @@ toolchain go1.27.4
 tool go.mau.fi/util/cmd/maubuild
 
 require (
+	github.com/emersion/go-vcard v0.0.0-20241024213814-c9703dde27ff
 	github.com/google/uuid v1.6.0
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.0
-	go.mau.fi/util v0.11.2-0.20261123232031-42f343a1bef8
+	go.mau.fi/util v0.11.2-0.20261126214929-418b22083626
 	golang.org/x/time v0.16.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
