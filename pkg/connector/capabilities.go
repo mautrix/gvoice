@@ -27,6 +27,7 @@ import (
 var generalCaps = &bridgev2.NetworkGeneralCapabilities{
 	DisappearingMessages: false,
 	AggressiveUpdateInfo: false,
+	DeleteAllParts:       true,
 	Provisioning: bridgev2.ProvisioningCapabilities{
 		ResolveIdentifier: bridgev2.ResolveIdentifierCapabilities{
 			CreateDM: true,
@@ -46,13 +47,13 @@ func (gv *GVConnector) GetCapabilities() *bridgev2.NetworkGeneralCapabilities {
 }
 
 func (gv *GVConnector) GetBridgeInfoVersion() (info, caps int) {
-	return 1, 5
+	return 1, 6
 }
 
 const MaxTextLength = 2500 - len("/me ")
 
 var roomCaps = &event.RoomFeatures{
-	ID:            "fi.mau.gvoice.capabilities.2026_11_08",
+	ID:            "fi.mau.gvoice.capabilities.2026_11_11",
 	MaxTextLength: MaxTextLength,
 	File: map[event.MessageType]*event.FileFeatures{
 		event.MsgImage: {
@@ -76,7 +77,8 @@ var roomCaps = &event.RoomFeatures{
 			},
 		},
 	},
-	DeleteChat: true,
+	DeleteForMe: true,
+	DeleteChat:  true,
 }
 
 var dmCaps *event.RoomFeatures
