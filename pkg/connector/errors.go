@@ -110,7 +110,7 @@ func wrapRespError(err error) error {
 	case libgv.IsAuthError(err):
 		mapped = bridgev2.RespError(mautrix.MForbidden.WithMessage("Google rejected the cookies. Log in again with fresh cookies from a logged-in voice.google.com tab."))
 	case isRateLimitError(err):
-		mapped = bridgev2.RespError(mautrix.MLimitExceeded.WithMessage("Google Voice is rate limiting requests. Please wait a few minutes and try again.").WithStatus(http.StatusBadRequest))
+		mapped = bridgev2.RespError(mautrix.MLimitExceeded.WithMessage("Google Voice is rate limiting requests. Please wait a few minutes and try again.").WithStatus(http.StatusBadRequest).WithLoginErrorKind(mautrix.LoginErrorKindRemoteLimit))
 	case errors.As(err, &respErr):
 		mapped = bridgev2.RespError(mautrix.MUnknown.WithMessage("Google Voice returned an error"))
 	default:

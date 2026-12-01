@@ -24,6 +24,7 @@ import (
 
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/l10n"
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
@@ -41,15 +42,17 @@ const (
 )
 
 var ErrLoginNoVoiceNumber = bridgev2.RespError{
-	ErrCode:    "FI.MAU.GVOICE.NO_NUMBER",
-	Err:        "This Google account doesn't have a Google Voice number. Finish setting up Google Voice at voice.google.com, or sign in with the Google account that has your number, then try again.",
-	StatusCode: http.StatusBadRequest,
+	ErrCode:        "FI.MAU.GVOICE.NO_NUMBER",
+	Err:            "This Google account doesn't have a Google Voice number. Finish setting up Google Voice at voice.google.com, or sign in with the Google account that has your number, then try again.",
+	StatusCode:     http.StatusBadRequest,
+	LoginErrorKind: mautrix.LoginErrorKindUserAccount,
 }
 
 var ErrLoginAccountNotFound = bridgev2.RespError{
-	ErrCode:    "FI.MAU.GVOICE.ACCOUNT_NOT_FOUND",
-	Err:        "Google Voice didn't find an account for this sign-in. Make sure you're signed in to voice.google.com with the Google account that has your Google Voice number, then try again.",
-	StatusCode: http.StatusBadRequest,
+	ErrCode:        "FI.MAU.GVOICE.ACCOUNT_NOT_FOUND",
+	Err:            "Google Voice didn't find an account for this sign-in. Make sure you're signed in to voice.google.com with the Google account that has your Google Voice number, then try again.",
+	StatusCode:     http.StatusBadRequest,
+	LoginErrorKind: mautrix.LoginErrorKindUserAccount,
 }
 
 var loginFlows = []bridgev2.LoginFlow{{
