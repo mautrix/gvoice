@@ -550,7 +550,7 @@ func (gc *GVClient) convertGVTextOrMMSMessage(ctx context.Context, portal *bridg
 	}
 	content.MsgType = event.MsgText
 	if msg.MMS != nil {
-		text := strings.TrimRight(msg.MMS.Text, "\r\n")
+		text := normalizeGVReactionText(strings.TrimRight(msg.MMS.Text, "\r\n"))
 		if msg.MMS.Subject != "" {
 			content.Body = fmt.Sprintf("**%s**", msg.MMS.Subject)
 			content.FormattedBody = fmt.Sprintf("<strong>%s</strong>", event.TextToHTML(msg.MMS.Subject))
@@ -576,7 +576,7 @@ func (gc *GVClient) convertGVTextOrMMSMessage(ctx context.Context, portal *bridg
 			}
 		}
 	} else {
-		content.Body = msg.Text
+		content.Body = normalizeGVReactionText(msg.Text)
 	}
 	return output
 }
