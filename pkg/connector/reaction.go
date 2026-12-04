@@ -8,7 +8,10 @@
 
 package connector
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 var gvReactionQuotePairs = []struct {
 	open  string
@@ -56,5 +59,34 @@ func normalizeGVReactionText(text string) string {
 			return reaction.emoji + " " + remainder
 		}
 	}
+	const reactedPrefix = "Reacted "
+	if strings.HasPrefix(text, reactedPrefix) {
+		remainder := text[len(reactedPrefix):]
+		if separator := strings.Index(remainder, " to "); separator > 0 {
+			emoji := remainder[:separator]
+			message := strings.TrimSpace(remainder[separator+len(" to "):])
+			if isEmojiSequence(emoji) && message != "" {
+				return emoji + " " + message
+			}
+		}
+	}
 	return text
+}
+
+func isEmojiSequence(text string) bool {
+	if text == "" {
+		return false
+	}
+	hasSymbol := false
+	for _, char := range text {
+		switch {
+		case unicode.IsSymbol(char):
+			hasSymbol = true
+		case unicode.Is(unicode.Mn, char), unicode.Is(unicode.Me, char), char == '\u200d':
+			// Allow variation selectors, keycap marks, and joined emoji sequences.
+		default:
+			return false
+		}
+	}
+	return hasSymbol
 }

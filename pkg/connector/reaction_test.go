@@ -17,6 +17,11 @@ func TestNormalizeGVReactionText(t *testing.T) {
 		{"ordinary text", "Loved this update!", "Loved this update!"},
 		{"unquoted text", "Loved Bernadette is 20 weeks old", "Loved Bernadette is 20 weeks old"},
 		{"incomplete quote", `Loved "unfinished`, `Loved "unfinished`},
+		{"custom emoji", `Reacted 🥳 to “We did it!”`, `🥳 “We did it!”`},
+		{"emoji with modifier", `Reacted 👏🏽 to great news`, `👏🏽 great news`},
+		{"joined emoji", `Reacted 👨‍👩‍👧‍👦 to “Family time”`, `👨‍👩‍👧‍👦 “Family time”`},
+		{"not an emoji reaction", `Reacted warmly to “Good news”`, `Reacted warmly to “Good news”`},
+		{"missing target", `Reacted 🥳 to `, `Reacted 🥳 to `},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
