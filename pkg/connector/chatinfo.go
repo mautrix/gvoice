@@ -88,7 +88,7 @@ func (gc *GVClient) wrapChatInfo(ctx context.Context, info *gvproto.Thread) *bri
 		MemberMap:        make(map[networkid.UserID]bridgev2.ChatMember, len(info.PhoneNumbers)+1),
 		PowerLevels: &bridgev2.PowerLevelOverrides{
 			Events: map[event.Type]int{
-				event.EventReaction: 99,
+				event.EventReaction: 0,
 			},
 		},
 	}

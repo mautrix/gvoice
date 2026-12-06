@@ -47,13 +47,13 @@ func (gv *GVConnector) GetCapabilities() *bridgev2.NetworkGeneralCapabilities {
 }
 
 func (gv *GVConnector) GetBridgeInfoVersion() (info, caps int) {
-	return 1, 6
+	return 1, 7
 }
 
 const MaxTextLength = 2500 - len("/me ")
 
 var roomCaps = &event.RoomFeatures{
-	ID:            "fi.mau.gvoice.capabilities.2026_11_11",
+	ID:            "fi.mau.gvoice.capabilities.2026_12_05",
 	MaxTextLength: MaxTextLength,
 	File: map[event.MessageType]*event.FileFeatures{
 		event.MsgImage: {
@@ -77,6 +77,11 @@ var roomCaps = &event.RoomFeatures{
 			},
 		},
 	},
+	// Reactions are sent as a text, see reaction_out.go
+	Reaction:             event.CapLevelPartialSupport,
+	ReactionCount:        1,
+	CustomEmojiReactions: true,
+
 	DeleteForMe: true,
 	DeleteChat:  true,
 }
