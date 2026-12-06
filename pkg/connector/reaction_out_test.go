@@ -9,28 +9,32 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestFormatGVReactionText(t *testing.T) {
-	assert.Equal(t, "Loved “See you at seven”", formatGVReactionText("❤️", "See you at seven"))
-	assert.Equal(t, "Loved “See you at seven”", formatGVReactionText("❤", "See you at seven"))
-	assert.Equal(t, "Liked “ok”", formatGVReactionText("👍️", "ok\n"))
-	assert.Equal(t, "Disliked “ok”", formatGVReactionText("👎", "ok"))
-	assert.Equal(t, "Laughed at “ok”", formatGVReactionText("😂", "ok"))
-	assert.Equal(t, "Emphasized “ok”", formatGVReactionText("‼️", "ok"))
-	assert.Equal(t, "Questioned “ok”", formatGVReactionText("❓", "ok"))
-	assert.Equal(t, "Reacted 🎉 to “We got the house!”", formatGVReactionText("🎉", "We got the house!"))
+	// Captured from a reaction sent by Google Messages over SMS
+	assert.Equal(t, "\u200a\u200b👍\u200b to “\u200aTest\u200a”\u200a", formatGVReactionText("👍", "Test"))
+	assert.Equal(t, "\u200a\u200b🎉\u200b to “\u200aWe got\nthe house!\u200a”\u200a", formatGVReactionText("🎉", "We got\nthe house!\n"))
 	assert.Equal(t, "Loved an image", formatGVMediaReactionText("❤️", "image/jpeg"))
 	assert.Equal(t, "Reacted 🎉 to a video", formatGVMediaReactionText("🎉", "video/mp4"))
 	assert.Equal(t, "Liked an attachment", formatGVMediaReactionText("👍", "application/pdf"))
 }
 
-func TestFormatGVReactionTextShortensLongMessages(t *testing.T) {
-	got := formatGVReactionText("👍", strings.Repeat("é", 500))
-	assert.Equal(t, "Liked “"+strings.Repeat("é", 200)+"…”", got)
+func TestFormatGVReactionTextQuotesLongMessagesInFull(t *testing.T) {
+	// Google Messages only attaches the reaction if the whole message is quoted
+	long := strings.Repeat("é", 500)
+	assert.Contains(t, formatGVReactionText("👍", long), "“\u200a"+long+"\u200a”")
+}
+
+func TestFormatGVReactionTextFitsInOneMessage(t *testing.T) {
+	got := formatGVReactionText("👍", strings.Repeat("é", MaxTextLength))
+	assert.LessOrEqual(t, len(got), MaxTextLength)
+	assert.True(t, utf8.ValidString(got))
+	assert.Contains(t, got, "é…\u200a”")
 }
 
 func TestEmojiAssetName(t *testing.T) {

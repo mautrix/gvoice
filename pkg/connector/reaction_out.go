@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/bridgev2"
@@ -31,10 +32,7 @@ import (
 
 var _ bridgev2.ReactionHandlingNetworkAPI = (*GVClient)(nil)
 
-const maxReactionQuoteLength = 200
-
-// formatGVReactionVerb uses the wording of iMessage Tapbacks where one exists,
-// as some SMS apps turn those texts back into reactions.
+// formatGVReactionVerb uses the wording of iMessage Tapbacks where one exists.
 func formatGVReactionVerb(emoji string) string {
 	bare := strings.ReplaceAll(emoji, "️", "")
 	for _, reaction := range gvReactionEmojis {
@@ -45,12 +43,20 @@ func formatGVReactionVerb(emoji string) string {
 	return "Reacted " + emoji + " to"
 }
 
+// formatGVReactionText quotes a message the way Google Messages does for reactions over SMS, including the
+// invisible spaces, so that it shows up as a real reaction there. Elsewhere it reads as: 👍 to “message”
 func formatGVReactionText(emoji, target string) string {
-	quote := []rune(strings.TrimSpace(target))
-	if len(quote) > maxReactionQuoteLength {
-		quote = append(quote[:maxReactionQuoteLength], '…')
+	prefix := "\u200a\u200b" + emoji + "\u200b to “\u200a"
+	const suffix = "\u200a”\u200a"
+	quote := strings.TrimSpace(target)
+	if limit := MaxTextLength - len(prefix) - len(suffix); len(quote) > limit {
+		cut := limit - len("…")
+		for !utf8.RuneStart(quote[cut]) {
+			cut--
+		}
+		quote = quote[:cut] + "…"
 	}
-	return formatGVReactionVerb(emoji) + " “" + string(quote) + "”"
+	return prefix + quote + suffix
 }
 
 func formatGVMediaReactionText(emoji, mimeType string) string {
