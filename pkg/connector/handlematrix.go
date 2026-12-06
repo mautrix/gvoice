@@ -42,36 +42,7 @@ var (
 )
 
 func (gc *GVClient) HandleMatrixMessage(ctx context.Context, msg *bridgev2.MatrixMessage) (message *bridgev2.MatrixMessageResponse, err error) {
-	req := &gvproto.ReqSendSMS{
-		ThreadID: string(msg.Portal.ID),
-		TransactionID: &gvproto.ReqSendSMS_WrappedTxnID{
-			ID: libgv.GenerateTransactionID(),
-		},
-	}
-	recipients := msg.Portal.Metadata.(*PortalMetadata).Participants
-	if newThread, err := gc.isNewThread(ctx, msg.Portal); err != nil {
-		return nil, fmt.Errorf("failed to check if thread exists: %w", err)
-	} else if newThread {
-		// Like the web app, address the first message of a new thread to the recipients, which creates the thread.
-		req.ThreadID = ""
-		req.Recipients = recipients
-	}
-	var electronStatus string
-	if rs := gc.requestSignature.Load(); rs != nil {
-		td, err := (*rs)(ctx, req.ThreadID, recipients, req.TransactionID.ID)
-		if err != nil {
-			zerolog.Ctx(ctx).Err(err).Msg("Failed to generate signature")
-			electronStatus = "failed"
-		} else if td != "" {
-			req.TrackingData = &gvproto.ReqSendSMS_TrackingData{Data: td}
-			electronStatus = "ok"
-		} else {
-			electronStatus = "failed/empty"
-		}
-	} else {
-		zerolog.Ctx(ctx).Debug().Msg("Electron not running, sending message without signature data")
-		electronStatus = "unavailable"
-	}
+	req := newSendRequest()
 	switch msg.Content.MsgType {
 	case event.MsgText, event.MsgNotice:
 		req.Text = msg.Content.Body
@@ -109,12 +80,9 @@ func (gc *GVClient) HandleMatrixMessage(ctx context.Context, msg *bridgev2.Matri
 	default:
 		return nil, fmt.Errorf("%w %s", bridgev2.ErrUnsupportedMessageType, msg.Content.MsgType)
 	}
-	resp, err := gc.Client.SendMessage(ctx, req)
+	resp, err := gc.sendRequest(ctx, msg.Portal, req)
 	if err != nil {
-		if isRateLimitError(err) {
-			err = fmt.Errorf("%w (electron status: %s)", err, electronStatus)
-		}
-		return nil, gc.wrapSendError(ctx, err)
+		return nil, err
 	}
 	if strings.HasPrefix(string(msg.Portal.ID), newGroupPrefix) && resp.ThreadID != "" {
 		result, _, err := gc.Main.Bridge.ReIDPortal(ctx, msg.Portal.PortalKey, gc.makePortalKey(resp.ThreadID))
@@ -130,6 +98,51 @@ func (gc *GVClient) HandleMatrixMessage(ctx context.Context, msg *bridgev2.Matri
 			Timestamp: time.UnixMilli(resp.TimestampMS),
 		},
 	}, nil
+}
+
+func newSendRequest() *gvproto.ReqSendSMS {
+	return &gvproto.ReqSendSMS{
+		TransactionID: &gvproto.ReqSendSMS_WrappedTxnID{
+			ID: libgv.GenerateTransactionID(),
+		},
+	}
+}
+
+// sendRequest addresses a message to the portal's thread, signs it if possible and sends it.
+func (gc *GVClient) sendRequest(ctx context.Context, portal *bridgev2.Portal, req *gvproto.ReqSendSMS) (*gvproto.RespSendSMS, error) {
+	req.ThreadID = string(portal.ID)
+	recipients := portal.Metadata.(*PortalMetadata).Participants
+	if newThread, err := gc.isNewThread(ctx, portal); err != nil {
+		return nil, fmt.Errorf("failed to check if thread exists: %w", err)
+	} else if newThread {
+		// Like the web app, address the first message of a new thread to the recipients, which creates the thread.
+		req.ThreadID = ""
+		req.Recipients = recipients
+	}
+	var electronStatus string
+	if rs := gc.requestSignature.Load(); rs != nil {
+		td, err := (*rs)(ctx, req.ThreadID, recipients, req.TransactionID.ID)
+		if err != nil {
+			zerolog.Ctx(ctx).Err(err).Msg("Failed to generate signature")
+			electronStatus = "failed"
+		} else if td != "" {
+			req.TrackingData = &gvproto.ReqSendSMS_TrackingData{Data: td}
+			electronStatus = "ok"
+		} else {
+			electronStatus = "failed/empty"
+		}
+	} else {
+		zerolog.Ctx(ctx).Debug().Msg("Electron not running, sending message without signature data")
+		electronStatus = "unavailable"
+	}
+	resp, err := gc.Client.SendMessage(ctx, req)
+	if err != nil {
+		if isRateLimitError(err) {
+			err = fmt.Errorf("%w (electron status: %s)", err, electronStatus)
+		}
+		return nil, gc.wrapSendError(ctx, err)
+	}
+	return resp, nil
 }
 
 // isNewThread returns true for chats started from Matrix that don't have a Google Voice thread yet.

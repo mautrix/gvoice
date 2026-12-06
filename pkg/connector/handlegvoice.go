@@ -221,7 +221,7 @@ threadLoop:
 		}
 		for _, msg := range slices.Backward(thread.Messages) {
 			ts, txnID, sender := gc.getMessageMeta(msg)
-			if !ts.After(prevMsg) {
+			if !ts.After(prevMsg) || gc.isReactionEcho(ctx, msg) {
 				continue
 			}
 			result := gc.Main.Bridge.QueueRemoteEvent(gc.UserLogin, &simplevent.Message[*gvproto.Message]{
@@ -434,6 +434,9 @@ func (gc *GVClient) FetchMessages(ctx context.Context, params bridgev2.FetchMess
 			return nil, fmt.Errorf("unexpected state: no thread")
 		}
 	}
+	messagesToConvert = slices.DeleteFunc(slices.Clone(messagesToConvert), func(msg *gvproto.Message) bool {
+		return gc.isReactionEcho(ctx, msg)
+	})
 	convertMessage := gc.makeMessageConverter(threadID)
 	convertedMessages := make([]*bridgev2.BackfillMessage, len(messagesToConvert))
 	for i, msg := range messagesToConvert {
