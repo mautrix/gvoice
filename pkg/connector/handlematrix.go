@@ -132,15 +132,24 @@ func (gc *GVClient) HandleMatrixMessage(ctx context.Context, msg *bridgev2.Matri
 	}, nil
 }
 
-// isNewThread returns true for chats started from Matrix that don't have a Google Voice thread yet.
+// isNewThread returns true for chats that don't have a Google Voice text thread yet.
 func (gc *GVClient) isNewThread(ctx context.Context, portal *bridgev2.Portal) (bool, error) {
 	if strings.HasPrefix(string(portal.ID), newGroupPrefix) {
 		return true, nil
 	}
-	if first, err := gc.Main.Bridge.DB.Message.GetFirstPortalMessage(ctx, portal.PortalKey); err != nil || first != nil {
+	hasOwn := false
+	err := gc.Main.Bridge.DB.Message.IterPortalMessages(ctx, portal.PortalKey).Iter(func(msg *database.Message) (bool, error) {
+		threadID := msg.Metadata.(*MessageMetadata).ThreadID
+		if threadID == "" || threadID == string(portal.ID) {
+			hasOwn = true
+			return false, nil
+		}
+		return true, nil
+	})
+	if err != nil || hasOwn {
 		return false, err
 	}
-	_, err := gc.Client.GetThread(ctx, string(portal.ID), 1, "")
+	_, err = gc.Client.GetThread(ctx, string(portal.ID), 1, "")
 	if libgv.IsNotFoundError(err) {
 		return true, nil
 	}
