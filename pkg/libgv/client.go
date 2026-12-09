@@ -198,20 +198,32 @@ func (c *Client) DeleteMessages(ctx context.Context, messageIDs ...string) (*gvp
 	)
 }
 
-func (c *Client) DownloadAttachment(ctx context.Context, mediaID string, mediaType gvproto.Attachment_MediaType) (data []byte, mime string, err error) {
-	var addr string
+func (c *Client) DownloadAttachment(ctx context.Context, att *gvproto.Attachment) (data []byte, mime string, err error) {
+	var addr, transcodedMime string
 	var query url.Values
-	switch mediaType {
-	case gvproto.Attachment_VIDEO:
-		addr = fmt.Sprintf(EndpointDownloadVideoTemplate, c.AuthUser, mediaID)
-		query = url.Values{"m": {"content"}}
-	case gvproto.Attachment_AUDIO:
-		addr = fmt.Sprintf(EndpointDownloadAudioTemplate, c.AuthUser, mediaID)
-	case gvproto.Attachment_VCARD:
-		addr = fmt.Sprintf(EndpointDownloadVCardTemplate, c.AuthUser, mediaID)
-	default:
-		addr = fmt.Sprintf(EndpointDownloadTemplate, c.AuthUser, mediaID)
-		query = url.Values{"s": {strconv.Itoa(int(gvproto.Attachment_Metadata_ORIGINAL))}}
+	if att.DownloadURL != "" {
+		addr = att.DownloadURL
+		switch att.MediaType {
+		case gvproto.Attachment_VIDEO:
+			query = url.Values{"video_spec": {"MP4_AVCBASE640_AAC"}}
+			transcodedMime = "video/mp4"
+		case gvproto.Attachment_AUDIO:
+			query = url.Values{"audio_selector": {"MP3"}}
+			transcodedMime = "audio/mpeg"
+		}
+	} else {
+		switch att.MediaType {
+		case gvproto.Attachment_VIDEO:
+			addr = fmt.Sprintf(EndpointDownloadVideoTemplate, c.AuthUser, att.ID)
+			query = url.Values{"m": {"content"}}
+		case gvproto.Attachment_AUDIO:
+			addr = fmt.Sprintf(EndpointDownloadAudioTemplate, c.AuthUser, att.ID)
+		case gvproto.Attachment_VCARD:
+			addr = fmt.Sprintf(EndpointDownloadVCardTemplate, c.AuthUser, att.ID)
+		default:
+			addr = fmt.Sprintf(EndpointDownloadTemplate, c.AuthUser, att.ID)
+			query = url.Values{"s": {strconv.Itoa(int(gvproto.Attachment_Metadata_ORIGINAL))}}
+		}
 	}
 	var resp *http.Response
 	resp, err = c.MakeRequest(ctx, http.MethodGet, addr, query, nil, nil)
@@ -220,6 +232,9 @@ func (c *Client) DownloadAttachment(ctx context.Context, mediaID string, mediaTy
 	}
 	defer resp.Body.Close()
 	mime = resp.Header.Get("Content-Type")
+	if transcodedMime != "" {
+		mime = transcodedMime
+	}
 	data, err = io.ReadAll(resp.Body)
 	return
 }

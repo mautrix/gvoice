@@ -600,7 +600,7 @@ func (gc *GVClient) convertMedia(ctx context.Context, portal *bridgev2.Portal, i
 	transcoded := att.MediaType == gvproto.Attachment_AUDIO || att.MediaType == gvproto.Attachment_VIDEO
 	useDirectMedia := gc.Main.DirectMedia && att.MimeType != "" && !transcoded && att.MediaType != gvproto.Attachment_VCARD
 	if !useDirectMedia {
-		data, mimeType, err = gc.Client.DownloadAttachment(ctx, att.ID, att.MediaType)
+		data, mimeType, err = gc.Client.DownloadAttachment(ctx, att)
 		if err != nil {
 			sizes := make([]string, len(att.Metadata))
 			for i, meta := range att.Metadata {
@@ -653,7 +653,7 @@ func (gc *GVClient) convertMedia(ctx context.Context, portal *bridgev2.Portal, i
 		}
 	}
 	if useDirectMedia {
-		mediaID := makeDirectMediaID(gc.UserLogin.ID, att.ID)
+		mediaID := makeDirectMediaID(gc.UserLogin.ID, att)
 		into.URL, into.File, err = portal.Bridge.GenerateContentURI(ctx, portal.MXID, mediaID)
 	} else {
 		into.URL, into.File, err = intent.UploadMedia(ctx, portal.MXID, data, fileName, mimeType)

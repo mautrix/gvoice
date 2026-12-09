@@ -22,26 +22,37 @@ func (gv *GVConnector) SetUseDirectMedia() {
 	gv.DirectMedia = true
 }
 
-func makeDirectMediaID(loginID networkid.UserLoginID, attachmentID string) networkid.MediaID {
-	mediaID := binary.AppendUvarint([]byte{1}, uint64(len(loginID)))
+func makeDirectMediaID(loginID networkid.UserLoginID, att *gvproto.Attachment) networkid.MediaID {
+	version, attachmentID := byte(1), att.ID
+	if att.DownloadURL != "" {
+		version, attachmentID = 2, att.DownloadURL
+	}
+	mediaID := binary.AppendUvarint([]byte{version}, uint64(len(loginID)))
 	mediaID = append(mediaID, loginID...)
 	return networkid.MediaID(append(mediaID, attachmentID...))
 }
 
-func parseDirectMediaID(mediaID networkid.MediaID) (networkid.UserLoginID, string, error) {
-	if len(mediaID) == 0 || mediaID[0] != 1 {
-		return "", "", fmt.Errorf("unsupported direct media ID version")
+func parseDirectMediaID(mediaID networkid.MediaID) (networkid.UserLoginID, *gvproto.Attachment, error) {
+	if len(mediaID) == 0 || (mediaID[0] != 1 && mediaID[0] != 2) {
+		return "", nil, fmt.Errorf("unsupported direct media ID version")
 	}
+	version := mediaID[0]
 	mediaID = mediaID[1:]
 	loginLen, n := binary.Uvarint(mediaID)
 	if n <= 0 || loginLen == 0 || loginLen >= uint64(len(mediaID)-n) {
-		return "", "", fmt.Errorf("invalid direct media ID")
+		return "", nil, fmt.Errorf("invalid direct media ID")
 	}
-	return networkid.UserLoginID(mediaID[n : n+int(loginLen)]), string(mediaID[n+int(loginLen):]), nil
+	att := &gvproto.Attachment{MediaType: gvproto.Attachment_PHOTO}
+	if version == 2 {
+		att.DownloadURL = string(mediaID[n+int(loginLen):])
+	} else {
+		att.ID = string(mediaID[n+int(loginLen):])
+	}
+	return networkid.UserLoginID(mediaID[n : n+int(loginLen)]), att, nil
 }
 
 func (gv *GVConnector) Download(ctx context.Context, mediaID networkid.MediaID, params map[string]string) (mediaproxy.GetMediaResponse, error) {
-	loginID, attachmentID, err := parseDirectMediaID(mediaID)
+	loginID, att, err := parseDirectMediaID(mediaID)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +62,7 @@ func (gv *GVConnector) Download(ctx context.Context, mediaID networkid.MediaID, 
 	} else if login == nil || !login.Client.IsLoggedIn() {
 		return nil, bridgev2.ErrNotLoggedIn
 	}
-	data, mimeType, err := login.Client.(*GVClient).Client.DownloadAttachment(ctx, attachmentID, gvproto.Attachment_PHOTO)
+	data, mimeType, err := login.Client.(*GVClient).Client.DownloadAttachment(ctx, att)
 	if err != nil {
 		var respErr *libgv.ResponseError
 		if errors.As(err, &respErr) {

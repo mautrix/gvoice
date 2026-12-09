@@ -168,6 +168,7 @@ message Attachment {
     MediaType mediaType = 5;
     AudioInfo audioInfo = 6;
     VideoInfo videoInfo = 7;
+    string downloadURL = 9;
 }
 
 message Contact {
