@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/bridgev2"
@@ -24,7 +25,7 @@ func (gv *GVConnector) SetUseDirectMedia() {
 
 func makeDirectMediaID(loginID networkid.UserLoginID, att *gvproto.Attachment) networkid.MediaID {
 	version, attachmentID := byte(1), att.ID
-	if att.DownloadURL != "" {
+	if strings.HasPrefix(att.DownloadURL, libgv.DownloadURLPrefix) {
 		version, attachmentID = 2, att.DownloadURL
 	}
 	mediaID := binary.AppendUvarint([]byte{version}, uint64(len(loginID)))

@@ -25,6 +25,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -201,7 +202,7 @@ func (c *Client) DeleteMessages(ctx context.Context, messageIDs ...string) (*gvp
 func (c *Client) DownloadAttachment(ctx context.Context, att *gvproto.Attachment) (data []byte, mime string, err error) {
 	var addr, transcodedMime string
 	var query url.Values
-	if att.DownloadURL != "" {
+	if strings.HasPrefix(att.DownloadURL, DownloadURLPrefix) {
 		addr = att.DownloadURL
 		switch att.MediaType {
 		case gvproto.Attachment_VIDEO:
