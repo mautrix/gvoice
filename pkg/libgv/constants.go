@@ -82,6 +82,7 @@ const (
 	EndpointDownloadAudioTemplate     = "https://voice.google.com/u/%s/a/au/%s"
 	EndpointDownloadVoicemailTemplate = "https://voice.google.com/u/%s/a/v/%s"
 	EndpointDownloadVCardTemplate     = "https://voice.google.com/u/%s/a/vc/%s"
+	DownloadURLPrefix                 = "https://voice.usercontent.google.com/"
 
 	ContactsBaseURL              = "https://" + ContactsDomain + "/$rpc/peoplestack.PeopleStackAutocompleteService"
 	EndpointAutocompleteContacts = ContactsBaseURL + "/Autocomplete"
