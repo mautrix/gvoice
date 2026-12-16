@@ -1,3 +1,10 @@
+# v26.12
+
+* Added own read receipt bridging from Google Voice.
+* Added voicemail audio bridging.
+* Added vcard bridging.
+* Added support for deleting messages from Matrix.
+
 # v26.11
 
 * Bumped minimum Go version to 1.26.
