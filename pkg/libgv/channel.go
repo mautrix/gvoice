@@ -84,7 +84,11 @@ func (c *Client) SubscribeRealtimeChannel(ctx context.Context, sinceMicros uint6
 	if err != nil {
 		return "", nil, fmt.Errorf("failed to create channel: %w", err)
 	}
-	return chooseServerResp.GSessionID, createChannelResp.GetData().GetSession(), nil
+	session := createChannelResp.GetData().GetSession()
+	if session.GetSessionID() == "" {
+		return "", nil, errors.New("create channel response didn't contain a session ID")
+	}
+	return chooseServerResp.GSessionID, session, nil
 }
 
 var ErrTooManyUnknownSID = errors.New("too many repeated unknown SID errors")
