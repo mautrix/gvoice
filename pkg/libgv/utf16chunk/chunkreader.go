@@ -33,7 +33,7 @@ func UTF16Length(utf8Bytes []byte, maxLength int) (length, i int) {
 	if maxLength < 0 {
 		maxLength = len(utf8Bytes)
 	}
-	for i < len(utf8Bytes) {
+	for i < len(utf8Bytes) && length < maxLength {
 		r, size := utf8.DecodeRune(utf8Bytes[i:])
 		if r >= utf16MaxSinglePair {
 			length += 2
@@ -41,9 +41,6 @@ func UTF16Length(utf8Bytes []byte, maxLength int) (length, i int) {
 			length += 1
 		}
 		i += size
-		if length >= maxLength {
-			break
-		}
 	}
 	return
 }
@@ -51,18 +48,14 @@ func UTF16Length(utf8Bytes []byte, maxLength int) (length, i int) {
 const LengthDataDelimiter = '\n'
 
 func (cr *Reader) ReadChunk() ([]byte, error) {
-	idx := -1
-	n := cr.ptr
-	if cr.ptr != 0 {
-		idx = bytes.IndexByte(cr.buf[:n], LengthDataDelimiter)
-	}
-	for idx == -1 && n < 10 {
-		newRead, err := cr.r.Read(cr.buf[cr.ptr:])
+	idx := bytes.IndexByte(cr.buf[:cr.ptr], LengthDataDelimiter)
+	for idx == -1 && cr.ptr < 10 {
+		n, err := cr.r.Read(cr.buf[cr.ptr:])
 		if err != nil {
 			return nil, err
 		}
-		n += newRead
-		idx = bytes.IndexByte(cr.buf[:n], LengthDataDelimiter)
+		cr.ptr += n
+		idx = bytes.IndexByte(cr.buf[:cr.ptr], LengthDataDelimiter)
 	}
 	if idx == -1 {
 		return nil, fmt.Errorf("no newline found in chunk")
@@ -70,28 +63,23 @@ func (cr *Reader) ReadChunk() ([]byte, error) {
 	expectedLength, err := strconv.Atoi(string(cr.buf[:idx]))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse chunk length: %w", err)
+	} else if expectedLength < 0 {
+		return nil, fmt.Errorf("invalid chunk length %d", expectedLength)
 	}
-	receivedLength, i := UTF16Length(cr.buf[idx+1:n], expectedLength)
-	output := make([]byte, i)
-	copy(output, cr.buf[idx+1:idx+1+i])
-	if receivedLength >= expectedLength {
-		cr.ptr = copy(cr.buf, cr.buf[idx+1+i:n])
-		return output, nil
-	}
-	expectedLength -= receivedLength
-	data := bytes.NewBuffer(output)
-	cr.ptr = 0
-	for expectedLength > 0 {
-		n, err = cr.r.Read(cr.buf[cr.ptr:])
+	cr.ptr = copy(cr.buf, cr.buf[idx+1:cr.ptr])
+	var data []byte
+	for {
+		receivedLength, i := UTF16Length(cr.buf[:cr.ptr], expectedLength)
+		data = append(data, cr.buf[:i]...)
+		cr.ptr = copy(cr.buf, cr.buf[i:cr.ptr])
+		expectedLength -= receivedLength
+		if expectedLength <= 0 {
+			return data, nil
+		}
+		n, err := cr.r.Read(cr.buf[cr.ptr:])
 		if err != nil {
 			return nil, err
 		}
-		receivedLength, i = UTF16Length(cr.buf[:n], expectedLength)
-		expectedLength -= receivedLength
-		data.Write(cr.buf[:i])
-		if i < n {
-			cr.ptr = copy(cr.buf, cr.buf[i:n])
-		}
+		cr.ptr += n
 	}
-	return data.Bytes(), nil
 }

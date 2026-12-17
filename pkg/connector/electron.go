@@ -142,12 +142,11 @@ func (gc *GVClient) runElectron(ctx context.Context) {
 		waiter := make(chan electronResponse, 1)
 		responseWaiters.Set(reqID, waiter)
 		defer responseWaiters.Delete(reqID)
-		defer close(waiter)
 		zerolog.Ctx(ctx).Debug().
 			Str("req_id", reqID).
 			Any("payload", payload).
 			Msg("Requesting signature for message")
-		err = stdinJSON.Encode(map[string]any{
+		err := stdinJSON.Encode(map[string]any{
 			"req_id":      reqID,
 			"global_name": globalName,
 			"program":     program,
@@ -178,7 +177,7 @@ func (gc *GVClient) runElectron(ctx context.Context) {
 	}
 	requestSignature := func(ctx context.Context, threadID string, recipients []string, txnID int64) (string, error) {
 		if time.Since(initedAt) > WaaExpiry {
-			err = doInit(ctx)
+			err := doInit(ctx)
 			if err != nil {
 				return "", fmt.Errorf("failed to reinit waa: %w", err)
 			}
