@@ -161,7 +161,7 @@ threadLoop:
 		}
 		lastMessageTS := time.UnixMilli(thread.Messages[0].Timestamp)
 		portalKey := gc.makeThreadPortalKey(thread)
-		prevMsg, ok := gc.lastEvents[thread.ID]
+		prevMsg, ok := gc.getThreadWatermark(ctx, thread.ID, portalKey, lastMessageTS)
 		wasUnread := gc.unreadThreads[thread.ID]
 		if ok {
 			gc.syncDMBlock(ctx, portalKey, thread)
@@ -264,6 +264,23 @@ threadLoop:
 		gc.markThreadHandled(thread, portalKey, lastMessageTS)
 	}
 	return errs
+}
+
+// getThreadWatermark treats a known thread as new if it has new messages and its room was deleted,
+// so that it goes through the chat resync path that creates the room.
+func (gc *GVClient) getThreadWatermark(ctx context.Context, threadID string, portalKey networkid.PortalKey, lastMessageTS time.Time) (time.Time, bool) {
+	prevMsg, ok := gc.lastEvents[threadID]
+	if !ok || !lastMessageTS.After(prevMsg) {
+		return prevMsg, ok
+	}
+	portal, err := gc.Main.Bridge.GetExistingPortalByKey(ctx, portalKey)
+	if err != nil {
+		zerolog.Ctx(ctx).Err(err).Str("thread_id", threadID).Msg("Failed to get portal to check if room exists")
+		return prevMsg, ok
+	} else if portal == nil || portal.MXID == "" {
+		return time.Time{}, false
+	}
+	return prevMsg, ok
 }
 
 func (gc *GVClient) markThreadHandled(thread *gvproto.Thread, portalKey networkid.PortalKey, lastMessageTS time.Time) {
