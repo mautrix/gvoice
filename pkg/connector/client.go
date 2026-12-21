@@ -78,6 +78,7 @@ type GVClient struct {
 	wakeupMessageFetcher chan struct{}
 	fetchEventsLimiter   *rate.Limiter
 	fetchEventsLock      sync.Mutex
+	cookieSaveLock       sync.Mutex
 	threadSyncStarted    atomic.Bool
 
 	contactCache     map[string]*ProcessedContact

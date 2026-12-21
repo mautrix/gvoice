@@ -20,9 +20,7 @@ import (
 	"go.mau.fi/mautrix-gvoice/pkg/libgv/gvproto"
 )
 
-type CookieChanged struct {
-	Cookies map[string]string
-}
+type CookieChanged struct{}
 
 type RealtimeConnected struct{}
 
