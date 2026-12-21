@@ -1024,6 +1024,7 @@ type Attachment struct {
 	MediaType     Attachment_MediaType   `protobuf:"varint,5,opt,name=mediaType,proto3,enum=threads.Attachment_MediaType" json:"mediaType,omitempty"`
 	AudioInfo     *Attachment_AudioInfo  `protobuf:"bytes,6,opt,name=audioInfo,proto3" json:"audioInfo,omitempty"`
 	VideoInfo     *Attachment_VideoInfo  `protobuf:"bytes,7,opt,name=videoInfo,proto3" json:"videoInfo,omitempty"`
+	DownloadURL   string                 `protobuf:"bytes,9,opt,name=downloadURL,proto3" json:"downloadURL,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1105,6 +1106,13 @@ func (x *Attachment) GetVideoInfo() *Attachment_VideoInfo {
 		return x.VideoInfo
 	}
 	return nil
+}
+
+func (x *Attachment) GetDownloadURL() string {
+	if x != nil {
+		return x.DownloadURL
+	}
+	return ""
 }
 
 type Contact struct {
@@ -1620,7 +1628,7 @@ const file_threads_proto_rawDesc = "" +
 	"\vattachments\x18\x03 \x03(\v2\x13.threads.AttachmentR\vattachments\x124\n" +
 	"\fparticipants\x18\x04 \x03(\v2\x10.threads.ContactR\fparticipants\x12,\n" +
 	"\x11senderPhoneNumber\x18\x05 \x01(\tR\x11senderPhoneNumber\x12D\n" +
-	"\x1dphoneNumberKeyToThreadContact\x18\x06 \x03(\tR\x1dphoneNumberKeyToThreadContact\"\xa8\a\n" +
+	"\x1dphoneNumberKeyToThreadContact\x18\x06 \x03(\tR\x1dphoneNumberKeyToThreadContact\"\xca\a\n" +
 	"\n" +
 	"Attachment\x12\x1a\n" +
 	"\bmimeType\x18\x01 \x01(\tR\bmimeType\x12\x0e\n" +
@@ -1629,7 +1637,8 @@ const file_threads_proto_rawDesc = "" +
 	"\bmetadata\x18\x04 \x03(\v2\x1c.threads.Attachment.MetadataR\bmetadata\x12;\n" +
 	"\tmediaType\x18\x05 \x01(\x0e2\x1d.threads.Attachment.MediaTypeR\tmediaType\x12;\n" +
 	"\taudioInfo\x18\x06 \x01(\v2\x1d.threads.Attachment.AudioInfoR\taudioInfo\x12;\n" +
-	"\tvideoInfo\x18\a \x01(\v2\x1d.threads.Attachment.VideoInfoR\tvideoInfo\x1a\xb9\x01\n" +
+	"\tvideoInfo\x18\a \x01(\v2\x1d.threads.Attachment.VideoInfoR\tvideoInfo\x12 \n" +
+	"\vdownloadURL\x18\t \x01(\tR\vdownloadURL\x1a\xb9\x01\n" +
 	"\bMetadata\x129\n" +
 	"\x04size\x18\x01 \x01(\x0e2%.threads.Attachment.Metadata.SizeSpecR\x04size\x12\x14\n" +
 	"\x05width\x18\x02 \x01(\x05R\x05width\x12\x16\n" +
