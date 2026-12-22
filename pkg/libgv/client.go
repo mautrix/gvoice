@@ -72,13 +72,15 @@ func (c *Client) updateCookies(ctx context.Context, resp *http.Response) {
 	if len(respCookies) == 0 {
 		return
 	}
-	c.cookiesLock.Lock()
-	defer c.cookiesLock.Unlock()
+	now := time.Now()
 	cookiesChanged := false
+	c.cookiesLock.Lock()
 	for _, cookie := range respCookies {
-		if cookie.Expires.Before(time.Now()) || cookie.MaxAge < 0 {
-			delete(c.cookies, cookie.Name)
-			cookiesChanged = true
+		if cookie.MaxAge < 0 || (cookie.MaxAge == 0 && !cookie.Expires.IsZero() && !cookie.Expires.After(now)) {
+			if _, ok := c.cookies[cookie.Name]; ok {
+				delete(c.cookies, cookie.Name)
+				cookiesChanged = true
+			}
 			continue
 		}
 		if c.cookies[cookie.Name] != cookie.Value {
@@ -86,8 +88,9 @@ func (c *Client) updateCookies(ctx context.Context, resp *http.Response) {
 			cookiesChanged = cookiesChanged || (cookie.Name != "__Secure-1PSIDCC" && cookie.Name != "__Secure-3PSIDCC" && cookie.Name != "SIDCC")
 		}
 	}
+	c.cookiesLock.Unlock()
 	if cookiesChanged {
-		c.dispatchEvent(ctx, &CookieChanged{Cookies: maps.Clone(c.cookies)})
+		c.dispatchEvent(ctx, &CookieChanged{})
 	}
 }
 

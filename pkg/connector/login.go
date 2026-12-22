@@ -90,6 +90,8 @@ var cookieLoginStep = &bridgev2.LoginStep{
 	},
 }
 
+var requiredCookies = []string{"SID", "HSID", "SSID", "APISID", "SAPISID"}
+
 func init() {
 	cookies := map[string]string{
 		"OSID":             "voice.google.com",
@@ -101,7 +103,6 @@ func init() {
 		"SAPISID":          ".google.com",
 		"__Secure-1PSIDTS": ".google.com",
 	}
-	requiredCookies := []string{"SID", "HSID", "SSID", "APISID", "SAPISID"}
 	cookieLoginStep.CookiesParams.Fields = make([]bridgev2.LoginCookieField, len(cookies))
 	i := 0
 	for cookie, domain := range cookies {

@@ -76,11 +76,7 @@ func isNewMessages(evt *libgv.RealtimeEvent) bool {
 func (gc *GVClient) handleRealtimeEvent(ctx context.Context, rawEvt any) {
 	switch evt := rawEvt.(type) {
 	case *libgv.CookieChanged:
-		gc.UserLogin.Metadata.(*UserLoginMetadata).Cookies = evt.Cookies
-		err := gc.UserLogin.Save(ctx)
-		if err != nil {
-			zerolog.Ctx(ctx).Err(err).Msg("Failed to save cookies")
-		}
+		gc.saveCookies(ctx)
 	case *libgv.RealtimeConnected:
 		gc.UserLogin.BridgeState.Send(status.BridgeState{StateEvent: status.StateConnected})
 		go func() {
@@ -95,6 +91,27 @@ func (gc *GVClient) handleRealtimeEvent(ctx context.Context, rawEvt any) {
 			default:
 			}
 		}
+	}
+}
+
+func (gc *GVClient) saveCookies(ctx context.Context) {
+	gc.cookieSaveLock.Lock()
+	defer gc.cookieSaveLock.Unlock()
+	if gc.UserLogin.Client != gc {
+		zerolog.Ctx(ctx).Debug().Msg("Not saving cookies of a client that is no longer active")
+		return
+	}
+	cookies := gc.Client.GetCookies()
+	if missing := slices.DeleteFunc(slices.Clone(requiredCookies), func(name string) bool {
+		return cookies[name] != ""
+	}); len(missing) > 0 {
+		zerolog.Ctx(ctx).Warn().Strs("missing_cookies", missing).Msg("Not saving cookies as required cookies were removed")
+		return
+	}
+	gc.UserLogin.Metadata.(*UserLoginMetadata).Cookies = cookies
+	err := gc.UserLogin.Save(ctx)
+	if err != nil {
+		zerolog.Ctx(ctx).Err(err).Msg("Failed to save cookies")
 	}
 }
 
