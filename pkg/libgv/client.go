@@ -18,18 +18,21 @@ package libgv
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/rs/zerolog"
 
 	"go.mau.fi/mautrix-gvoice/pkg/libgv/gvproto"
 )
@@ -203,44 +206,70 @@ func (c *Client) DeleteMessages(ctx context.Context, messageIDs ...string) (*gvp
 }
 
 func (c *Client) DownloadAttachment(ctx context.Context, att *gvproto.Attachment) (data []byte, mime string, err error) {
-	var addr, transcodedMime string
+	if !strings.HasPrefix(att.DownloadURL, DownloadURLPrefix) {
+		return c.downloadLegacyAttachment(ctx, att.ID, att.MediaType)
+	}
 	var query url.Values
-	if strings.HasPrefix(att.DownloadURL, DownloadURLPrefix) {
-		addr = att.DownloadURL
-		switch att.MediaType {
-		case gvproto.Attachment_VIDEO:
-			query = url.Values{"video_spec": {"MP4_AVCBASE640_AAC"}}
-			transcodedMime = "video/mp4"
-		case gvproto.Attachment_AUDIO:
-			query = url.Values{"audio_selector": {"MP3"}}
-			transcodedMime = "audio/mpeg"
-		}
-	} else {
-		switch att.MediaType {
-		case gvproto.Attachment_VIDEO:
-			addr = fmt.Sprintf(EndpointDownloadVideoTemplate, c.AuthUser, att.ID)
-			query = url.Values{"m": {"content"}}
-		case gvproto.Attachment_AUDIO:
-			addr = fmt.Sprintf(EndpointDownloadAudioTemplate, c.AuthUser, att.ID)
-		case gvproto.Attachment_VCARD:
-			addr = fmt.Sprintf(EndpointDownloadVCardTemplate, c.AuthUser, att.ID)
-		default:
-			addr = fmt.Sprintf(EndpointDownloadTemplate, c.AuthUser, att.ID)
-			query = url.Values{"s": {strconv.Itoa(int(gvproto.Attachment_Metadata_ORIGINAL))}}
-		}
+	var transcodedMime string
+	switch att.MediaType {
+	case gvproto.Attachment_VIDEO:
+		query = url.Values{"video_spec": {"MP4_AVCBASE640_AAC"}}
+		transcodedMime = "video/mp4"
+	case gvproto.Attachment_AUDIO:
+		query = url.Values{"audio_selector": {"MP3"}}
+		transcodedMime = "audio/mpeg"
 	}
-	var resp *http.Response
-	resp, err = c.MakeRequest(ctx, http.MethodGet, addr, query, nil, nil)
-	if err != nil {
-		return
-	}
-	defer resp.Body.Close()
-	mime = resp.Header.Get("Content-Type")
-	if transcodedMime != "" {
+	data, mime, err = c.downloadMedia(ctx, att.DownloadURL, query)
+	if transcodedMime != "" && err == nil {
 		mime = transcodedMime
 	}
-	data, err = io.ReadAll(resp.Body)
+	var respErr *ResponseError
+	if errors.As(err, &respErr) && respErr.Resp.StatusCode == http.StatusUnauthorized {
+		legacyID := att.ID
+		if legacyID == "" {
+			if parsed, parseErr := url.Parse(att.DownloadURL); parseErr == nil {
+				legacyID = path.Base(parsed.Path)
+			}
+		}
+		if legacyID != "" && legacyID != "/" && legacyID != "." {
+			zerolog.Ctx(ctx).Debug().
+				Stringer("attachment_media_type", att.MediaType).
+				Msg("Attachment download URL was refused, trying the legacy endpoint")
+			legacyData, legacyMime, legacyErr := c.downloadLegacyAttachment(ctx, legacyID, att.MediaType)
+			if legacyErr == nil {
+				return legacyData, legacyMime, nil
+			}
+		}
+	}
 	return
+}
+
+func (c *Client) downloadLegacyAttachment(ctx context.Context, mediaID string, mediaType gvproto.Attachment_MediaType) ([]byte, string, error) {
+	var addr string
+	var query url.Values
+	switch mediaType {
+	case gvproto.Attachment_VIDEO:
+		addr = fmt.Sprintf(EndpointDownloadVideoTemplate, c.AuthUser, mediaID)
+		query = url.Values{"m": {"content"}}
+	case gvproto.Attachment_AUDIO:
+		addr = fmt.Sprintf(EndpointDownloadAudioTemplate, c.AuthUser, mediaID)
+	case gvproto.Attachment_VCARD:
+		addr = fmt.Sprintf(EndpointDownloadVCardTemplate, c.AuthUser, mediaID)
+	default:
+		addr = fmt.Sprintf(EndpointDownloadTemplate, c.AuthUser, mediaID)
+		query = url.Values{"s": {strconv.Itoa(int(gvproto.Attachment_Metadata_ORIGINAL))}}
+	}
+	return c.downloadMedia(ctx, addr, query)
+}
+
+func (c *Client) downloadMedia(ctx context.Context, addr string, query url.Values) ([]byte, string, error) {
+	resp, err := c.MakeRequest(ctx, http.MethodGet, addr, query, nil, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	return data, resp.Header.Get("Content-Type"), err
 }
 
 func (c *Client) DownloadVoicemail(ctx context.Context, messageID string) (data []byte, mime string, err error) {
