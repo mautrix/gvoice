@@ -97,6 +97,9 @@ func (c *Client) prepareHeaders(req *http.Request) {
 	c.cookiesLock.RLock()
 	defer c.cookiesLock.RUnlock()
 	for name, value := range c.cookies {
+		if name == "OSID" && req.URL.Host != VoiceDomain {
+			continue
+		}
 		req.AddCookie(&http.Cookie{
 			Name:  name,
 			Value: value,
