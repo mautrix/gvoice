@@ -25,7 +25,7 @@ func (gv *GVConnector) SetUseDirectMedia() {
 
 func makeDirectMediaID(loginID networkid.UserLoginID, att *gvproto.Attachment) networkid.MediaID {
 	version, attachmentID := byte(1), att.ID
-	if strings.HasPrefix(att.DownloadURL, libgv.DownloadURLPrefix) {
+	if libgv.CanUseDownloadURL(att.DownloadURL) {
 		version, attachmentID = 2, att.DownloadURL
 	}
 	mediaID := binary.AppendUvarint([]byte{version}, uint64(len(loginID)))
@@ -46,6 +46,9 @@ func parseDirectMediaID(mediaID networkid.MediaID) (networkid.UserLoginID, *gvpr
 	att := &gvproto.Attachment{MediaType: gvproto.Attachment_PHOTO}
 	if version == 2 {
 		att.DownloadURL = string(mediaID[n+int(loginLen):])
+		if mmsID, ok := strings.CutPrefix(att.DownloadURL, libgv.MMSDownloadURLPrefix); ok {
+			att.ID = mmsID
+		}
 	} else {
 		att.ID = string(mediaID[n+int(loginLen):])
 	}

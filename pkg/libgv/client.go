@@ -202,10 +202,23 @@ func (c *Client) DeleteMessages(ctx context.Context, messageIDs ...string) (*gvp
 	)
 }
 
+func CanUseDownloadURL(downloadURL string) bool {
+	id, isMMS := strings.CutPrefix(downloadURL, MMSDownloadURLPrefix)
+	if !isMMS {
+		return strings.HasPrefix(downloadURL, DownloadURLPrefix)
+	}
+	prefix, index, ok := strings.Cut(id, "-")
+	if !ok || prefix == "" {
+		return false
+	}
+	_, err := strconv.ParseUint(index, 10, 31)
+	return err == nil
+}
+
 func (c *Client) DownloadAttachment(ctx context.Context, att *gvproto.Attachment) (data []byte, mime string, err error) {
 	var addr, transcodedMime string
 	var query url.Values
-	if strings.HasPrefix(att.DownloadURL, DownloadURLPrefix) {
+	if CanUseDownloadURL(att.DownloadURL) {
 		addr = att.DownloadURL
 		switch att.MediaType {
 		case gvproto.Attachment_VIDEO:
