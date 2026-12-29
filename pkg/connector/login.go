@@ -123,23 +123,14 @@ func accountHasVoiceNumber(ctx context.Context, acc *gvproto.RespGetAccount) boo
 }
 
 func (gl *GVLogin) SubmitCookies(ctx context.Context, cookies map[string]string) (*bridgev2.LoginStep, error) {
-	var oauthCookies bool
-	var email string
-	sessionCookies := cookies
-	if oauthToken := strings.TrimSpace(cookies[CookieNameOAuthToken]); oauthToken != "" {
-		var err error
-		sessionCookies, email, err = libgv.ExchangeOAuthToken(ctx, oauthToken)
-		if err != nil {
-			zerolog.Ctx(ctx).Err(err).Msg("Failed to exchange Google OAuth token")
-			return nil, wrapRespError(err)
-		}
-		oauthCookies = true
-	} else {
-		for _, name := range libgv.RequiredCookies {
-			if cookies[name] == "" {
-				return nil, bridgev2.RespError(mautrix.MInvalidParam.WithMessage("Missing required cookies"))
-			}
-		}
+	oauthToken := strings.TrimSpace(cookies[CookieNameOAuthToken])
+	if oauthToken == "" {
+		return nil, bridgev2.RespError(mautrix.MInvalidParam.WithMessage("Missing oauth_token cookie"))
+	}
+	sessionCookies, email, err := libgv.ExchangeOAuthToken(ctx, oauthToken)
+	if err != nil {
+		zerolog.Ctx(ctx).Err(err).Msg("Failed to exchange Google OAuth token")
+		return nil, wrapRespError(err)
 	}
 	cli := libgv.NewClient(sessionCookies)
 	acc, err := cli.GetAccount(ctx)
@@ -169,7 +160,7 @@ func (gl *GVLogin) SubmitCookies(ctx context.Context, cookies map[string]string)
 		Metadata: &UserLoginMetadata{
 			Cookies:      cli.GetCookies(),
 			Prefix:       prefix,
-			OAuthCookies: oauthCookies,
+			OAuthCookies: true,
 		},
 	}, &bridgev2.NewLoginParams{
 		DeleteOnConflict: false,
