@@ -42,9 +42,11 @@ type GhostMetadata struct {
 }
 
 type UserLoginMetadata struct {
-	Cookies      map[string]string `json:"cookies"`
-	Prefix       string            `json:"prefix"`
-	PushDeviceID string            `json:"push_device_id,omitempty"`
+	Cookies          map[string]string `json:"cookies"`
+	Prefix           string            `json:"prefix"`
+	PushDeviceID     string            `json:"push_device_id,omitempty"`
+	OAuthCookies     bool              `json:"oauth_cookies,omitempty"`
+	NeedsPushRelogin bool              `json:"needs_push_relogin,omitempty"`
 
 	ThreadSyncDone  bool   `json:"thread_sync_done,omitempty"`
 	ThreadSyncToken string `json:"thread_sync_token,omitempty"`
@@ -55,6 +57,8 @@ func (m *UserLoginMetadata) CopyFrom(other any) {
 	updated := other.(*UserLoginMetadata)
 	m.Cookies = updated.Cookies
 	m.Prefix = updated.Prefix
+	m.OAuthCookies = updated.OAuthCookies
+	m.NeedsPushRelogin = updated.NeedsPushRelogin
 }
 
 type PortalMetadata struct {

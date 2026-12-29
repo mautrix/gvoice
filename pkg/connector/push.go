@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/rs/zerolog"
 	"go.mau.fi/util/random"
 	"maunium.net/go/mautrix/bridgev2"
 )
@@ -33,6 +34,21 @@ func (gc *GVClient) RegisterPushNotifications(ctx context.Context, pushType brid
 		return fmt.Errorf("empty push token")
 	}
 	meta := gc.UserLogin.Metadata.(*UserLoginMetadata)
+	if !meta.OAuthCookies {
+		gc.cookieSaveLock.Lock()
+		isActive := gc.UserLogin.Client == gc
+		if isActive && !meta.NeedsPushRelogin {
+			meta.NeedsPushRelogin = true
+			if err := gc.UserLogin.Save(context.WithoutCancel(ctx)); err != nil {
+				zerolog.Ctx(ctx).Err(err).Msg("Failed to save push relogin state")
+			}
+		}
+		gc.cookieSaveLock.Unlock()
+		if isActive {
+			gc.sendBadCredentialsWithCode(GVReloginForPush, nil)
+		}
+		return bridgev2.ErrNotLoggedIn
+	}
 	if meta.PushDeviceID == "" {
 		meta.PushDeviceID = fmt.Sprintf("%X", random.Bytes(32))
 		if err := gc.UserLogin.Save(ctx); err != nil {
