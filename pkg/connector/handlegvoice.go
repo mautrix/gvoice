@@ -102,7 +102,7 @@ func (gc *GVClient) saveCookies(ctx context.Context) {
 		return
 	}
 	cookies := gc.Client.GetCookies()
-	if missing := slices.DeleteFunc(slices.Clone(requiredCookies), func(name string) bool {
+	if missing := slices.DeleteFunc(slices.Clone(libgv.RequiredCookies), func(name string) bool {
 		return cookies[name] != ""
 	}); len(missing) > 0 {
 		zerolog.Ctx(ctx).Warn().Strs("missing_cookies", missing).Msg("Not saving cookies as required cookies were removed")

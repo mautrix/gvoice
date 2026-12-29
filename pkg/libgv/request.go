@@ -208,6 +208,10 @@ func IsAuthError(err error) bool {
 	if errors.As(err, &re) {
 		return re.IsAuthError()
 	}
+	var oe *OAuthError
+	if errors.As(err, &oe) {
+		return oe.IsAuthError()
+	}
 	return false
 }
 

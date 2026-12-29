@@ -36,6 +36,7 @@ import (
 const (
 	GVNotLoggedIn    status.BridgeStateErrorCode = "gv-not-logged-in"
 	GVBadCredentials status.BridgeStateErrorCode = "gv-bad-credentials"
+	GVReloginForPush status.BridgeStateErrorCode = "gv-relogin-for-push"
 	GVNoVoiceNumber  status.BridgeStateErrorCode = "gv-no-voice-number"
 	GVConnectError   status.BridgeStateErrorCode = "gv-connect-error"
 	GVDisconnected   status.BridgeStateErrorCode = "gv-transient-disconnect"
@@ -48,6 +49,7 @@ func init() {
 	status.BridgeStateHumanErrors.Update(status.BridgeStateErrorMap{
 		GVNotLoggedIn:    "You're not logged into Google Voice",
 		GVBadCredentials: "Your Google Voice session expired, please log in again",
+		GVReloginForPush: "Please log in to Google Voice again to enable push notifications",
 		GVNoVoiceNumber:  ErrLoginNoVoiceNumber.Err,
 		GVConnectError:   "Failed to connect to Google Voice, retrying",
 		GVDisconnected:   "Disconnected from Google Voice, reconnecting",
@@ -90,8 +92,8 @@ type GVClient struct {
 }
 
 func (gv *GVConnector) LoadUserLogin(ctx context.Context, login *bridgev2.UserLogin) error {
-	cookies := login.Metadata.(*UserLoginMetadata).Cookies
-	lgvClient := libgv.NewClient(cookies)
+	meta := login.Metadata.(*UserLoginMetadata)
+	lgvClient := libgv.NewClient(meta.Cookies)
 	gvClient := &GVClient{
 		Main:      gv,
 		Client:    lgvClient,
@@ -104,7 +106,7 @@ func (gv *GVConnector) LoadUserLogin(ctx context.Context, login *bridgev2.UserLo
 		fetchEventsLimiter:   rate.NewLimiter(rate.Every(MinRefreshInterval), MinRefreshBurstCount),
 		contactCache:         make(map[string]*ProcessedContact),
 	}
-	gvClient.LoggedIn.Store(len(cookies) > 0)
+	gvClient.LoggedIn.Store(len(meta.Cookies) > 0 && !meta.NeedsPushRelogin)
 	lgvClient.EventHandler = gvClient.handleRealtimeEvent
 	login.Client = gvClient
 	return nil
@@ -113,6 +115,10 @@ func (gv *GVConnector) LoadUserLogin(ctx context.Context, login *bridgev2.UserLo
 var _ bridgev2.NetworkAPI = (*GVClient)(nil)
 
 func (gc *GVClient) Connect(ctx context.Context) {
+	if gc.UserLogin.Metadata.(*UserLoginMetadata).NeedsPushRelogin {
+		gc.sendBadCredentialsWithCode(GVReloginForPush, nil)
+		return
+	}
 	gc.UserLogin.BridgeState.Send(status.BridgeState{StateEvent: status.StateConnecting})
 	_, _ = gc.Main.Bridge.GetGhostByID(ctx, "")
 	acc, err := gc.Client.GetAccount(ctx)

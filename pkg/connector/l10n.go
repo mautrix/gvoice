@@ -24,8 +24,8 @@ var L = l10n.NewNamespace("mautrix-gvoice")
 
 var (
 	msgFlowCookiesName          = L.Define("login.flow.cookies.name", "Cookies")
-	msgFlowCookiesDescription   = L.Define("login.flow.cookies.description", "Log in with your Google account by providing cookies from voice.google.com")
-	msgStepCookiesInstructions  = L.Define("login.step.cookies.instructions", "Enter a JSON object with your cookies, or a cURL command copied from browser devtools.")
+	msgFlowCookiesDescription   = L.Define("login.flow.cookies.description", "Log in with your Google account")
+	msgStepCookiesInstructions  = L.Define("login.step.cookies.instructions", "Sign in at accounts.google.com/EmbeddedSetup and enter a JSON object or cURL command containing the oauth_token cookie.")
 	msgStepCompleteInstructions = L.Define(
 		"login.step.complete.instructions", "Successfully logged in as {number}",
 		l10n.WithComment("number is the Google Voice phone number of the logged-in account"),

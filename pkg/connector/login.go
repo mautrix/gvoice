@@ -20,7 +20,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"slices"
+	"strings"
 
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/l10n"
@@ -79,44 +79,24 @@ type GVLogin struct {
 
 var _ bridgev2.LoginProcessCookies = (*GVLogin)(nil)
 
+const CookieNameOAuthToken = "oauth_token"
+
 var cookieLoginStep = &bridgev2.LoginStep{
 	Type:         bridgev2.LoginStepTypeCookies,
 	StepID:       LoginStepIDCookies,
 	Instructions: msgStepCookiesInstructions.Message(),
 	CookiesParams: &bridgev2.LoginCookiesParams{
-		URL:               "https://voice.google.com/signup",
-		WaitForURLPattern: "^https://voice\\.google\\.com/u/\\d+(?:[/?#].*)?$",
-		Fields:            []bridgev2.LoginCookieField{},
-	},
-}
-
-var requiredCookies = []string{"SID", "HSID", "SSID", "APISID", "SAPISID"}
-
-func init() {
-	cookies := map[string]string{
-		"OSID":             "voice.google.com",
-		"COMPASS":          "clients6.google.com",
-		"SID":              ".google.com",
-		"HSID":             ".google.com",
-		"SSID":             ".google.com",
-		"APISID":           ".google.com",
-		"SAPISID":          ".google.com",
-		"__Secure-1PSIDTS": ".google.com",
-	}
-	cookieLoginStep.CookiesParams.Fields = make([]bridgev2.LoginCookieField, len(cookies))
-	i := 0
-	for cookie, domain := range cookies {
-		cookieLoginStep.CookiesParams.Fields[i] = bridgev2.LoginCookieField{
-			ID:       cookie,
-			Required: slices.Contains(requiredCookies, cookie),
+		URL: libgv.EndpointEmbeddedSetup,
+		Fields: []bridgev2.LoginCookieField{{
+			ID:       CookieNameOAuthToken,
+			Required: true,
 			Sources: []bridgev2.LoginCookieFieldSource{{
 				Type:         bridgev2.LoginCookieTypeCookie,
-				Name:         cookie,
-				CookieDomain: domain,
+				Name:         CookieNameOAuthToken,
+				CookieDomain: libgv.AccountsDomain,
 			}},
-		}
-		i++
-	}
+		}},
+	},
 }
 
 func (gl *GVLogin) Start(ctx context.Context) (*bridgev2.LoginStep, error) {
@@ -143,7 +123,25 @@ func accountHasVoiceNumber(ctx context.Context, acc *gvproto.RespGetAccount) boo
 }
 
 func (gl *GVLogin) SubmitCookies(ctx context.Context, cookies map[string]string) (*bridgev2.LoginStep, error) {
-	cli := libgv.NewClient(cookies)
+	var oauthCookies bool
+	var email string
+	sessionCookies := cookies
+	if oauthToken := strings.TrimSpace(cookies[CookieNameOAuthToken]); oauthToken != "" {
+		var err error
+		sessionCookies, email, err = libgv.ExchangeOAuthToken(ctx, oauthToken)
+		if err != nil {
+			zerolog.Ctx(ctx).Err(err).Msg("Failed to exchange Google OAuth token")
+			return nil, wrapRespError(err)
+		}
+		oauthCookies = true
+	} else {
+		for _, name := range libgv.RequiredCookies {
+			if cookies[name] == "" {
+				return nil, bridgev2.RespError(mautrix.MInvalidParam.WithMessage("Missing required cookies"))
+			}
+		}
+	}
+	cli := libgv.NewClient(sessionCookies)
 	acc, err := cli.GetAccount(ctx)
 	if err != nil {
 		zerolog.Ctx(ctx).Err(err).Msg("Failed to get account")
@@ -155,7 +153,6 @@ func (gl *GVLogin) SubmitCookies(ctx context.Context, cookies map[string]string)
 	if !accountHasVoiceNumber(ctx, acc) {
 		return nil, ErrLoginNoVoiceNumber
 	}
-	// TODO is google account email available somehow?
 	loginID := networkid.UserLoginID(fmt.Sprintf("%s|%s", gl.User.MXID, acc.Account.PrimaryDestinationID))
 	prefix, err := gl.Main.DB.GetLoginPrefix(ctx, loginID)
 	if err != nil {
@@ -167,10 +164,12 @@ func (gl *GVLogin) SubmitCookies(ctx context.Context, cookies map[string]string)
 		RemoteName: acc.Account.PrimaryDestinationID,
 		RemoteProfile: status.RemoteProfile{
 			Phone: acc.Account.PrimaryDestinationID,
+			Email: email,
 		},
 		Metadata: &UserLoginMetadata{
-			Cookies: cli.GetCookies(),
-			Prefix:  prefix,
+			Cookies:      cli.GetCookies(),
+			Prefix:       prefix,
+			OAuthCookies: oauthCookies,
 		},
 	}, &bridgev2.NewLoginParams{
 		DeleteOnConflict: false,

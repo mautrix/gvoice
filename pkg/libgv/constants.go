@@ -49,16 +49,27 @@ const (
 	WaaRequestKey = "/JR8jsAkqotcKsEKhXic"
 )
 
+var RequiredCookies = []string{"SID", "HSID", "SSID", "APISID", "SAPISID"}
+
+const (
+	AndroidAuthUserAgent  = "GoogleAuth/1.4"
+	GooglePlayServicesSig = "38918a453d07199354f8b19af05ec6562ced5788"
+	OAuthLoginService     = "oauth2:https://www.google.com/accounts/OAuthLogin"
+	OAuthChromeApp        = "com.android.chrome"
+	OAuthGMSApp           = "com.google.android.gms"
+)
+
 const (
 	VoiceDomain = "voice.google.com"
 	Origin      = "https://" + VoiceDomain
 
-	APIDomain      = "clients6.google.com"
-	RealtimeDomain = "signaler-pa." + APIDomain
-	ContactsDomain = "peoplestack-pa." + APIDomain
-	UploadDomain   = "docs.google.com"
-	WaaDomain      = "waa-pa." + APIDomain
-	AccountsDomain = "accounts.google.com"
+	APIDomain         = "clients6.google.com"
+	RealtimeDomain    = "signaler-pa." + APIDomain
+	ContactsDomain    = "peoplestack-pa." + APIDomain
+	UploadDomain      = "docs.google.com"
+	WaaDomain         = "waa-pa." + APIDomain
+	AccountsDomain    = "accounts.google.com"
+	AndroidAuthDomain = "android.clients.google.com"
 
 	APIBaseURL                    = "https://" + APIDomain + "/voice/v1/voiceclient"
 	EndpointGetAccount            = APIBaseURL + "/account/get"
@@ -93,6 +104,9 @@ const (
 	EndpointCreateWaa = WaaBaseURL + "/Create"
 	EndpointPingWaa   = WaaBaseURL + "/Ping"
 
-	EndpointRotateCookies = "https://" + AccountsDomain + "/RotateCookies"
-	RotateCookiesReferer  = "https://" + AccountsDomain + "/RotateCookiesPage?og_pid=72&rot=3&origin=https%3A%2F%2Fvoice.google.com&exp_id=0"
+	EndpointEmbeddedSetup   = "https://" + AccountsDomain + "/EmbeddedSetup"
+	EndpointAndroidAuth     = "https://" + AndroidAuthDomain + "/auth"
+	EndpointOAuthMultiLogin = "https://" + AccountsDomain + "/oauth/multilogin?source=ChromiumBrowser&reuse=0"
+	EndpointRotateCookies   = "https://" + AccountsDomain + "/RotateCookies"
+	RotateCookiesReferer    = "https://" + AccountsDomain + "/RotateCookiesPage?og_pid=72&rot=3&origin=https%3A%2F%2Fvoice.google.com&exp_id=0"
 )

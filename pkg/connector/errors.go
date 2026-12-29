@@ -32,8 +32,12 @@ import (
 
 func isRateLimitError(err error) bool {
 	var respErr *libgv.ResponseError
-	return errors.As(err, &respErr) && respErr.Resp != nil &&
-		(respErr.Resp.StatusCode == http.StatusTooManyRequests || respErr.VoiceError.GetCode() == gvproto.VoiceError_TOO_MANY_MESSAGES)
+	if errors.As(err, &respErr) && respErr.Resp != nil &&
+		(respErr.Resp.StatusCode == http.StatusTooManyRequests || respErr.VoiceError.GetCode() == gvproto.VoiceError_TOO_MANY_MESSAGES) {
+		return true
+	}
+	var oauthErr *libgv.OAuthError
+	return errors.As(err, &oauthErr) && oauthErr.StatusCode == http.StatusTooManyRequests
 }
 
 // wrapSendError turns an error from a Google Voice request made in a Matrix event handler into a message status,
@@ -106,12 +110,13 @@ func (gc *GVClient) wrapSendError(ctx context.Context, err error) error {
 func wrapRespError(err error) error {
 	var mapped bridgev2.RespError
 	var respErr *libgv.ResponseError
+	var oauthErr *libgv.OAuthError
 	switch {
 	case libgv.IsAuthError(err):
-		mapped = bridgev2.RespError(mautrix.MForbidden.WithMessage("Google rejected the cookies. Log in again with fresh cookies from a logged-in voice.google.com tab."))
+		mapped = bridgev2.RespError(mautrix.MForbidden.WithMessage("Google rejected the sign-in. Please try logging in again."))
 	case isRateLimitError(err):
 		mapped = bridgev2.RespError(mautrix.MLimitExceeded.WithMessage("Google Voice is rate limiting requests. Please wait a few minutes and try again.").WithStatus(http.StatusBadRequest).WithLoginErrorKind(mautrix.LoginErrorKindRemoteLimit))
-	case errors.As(err, &respErr):
+	case errors.As(err, &respErr) || errors.As(err, &oauthErr):
 		mapped = bridgev2.RespError(mautrix.MUnknown.WithMessage("Google Voice returned an error"))
 	default:
 		mapped = bridgev2.RespError(mautrix.MUnknown.WithMessage("Failed to reach Google Voice"))
